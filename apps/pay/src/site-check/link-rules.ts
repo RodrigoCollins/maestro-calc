@@ -232,5 +232,5 @@ export const STATE_RULES_OF_TABLES: readonly GuideRule[] = [
 
 export const HUBS: readonly string[] = LANGS.map((lang) => routeOf('home')[lang]);
 
-/** Every page of the sitemap, which is built from the same route table. */
+/** Every page of the route table: the sitemap built from it leaves out the noindexed families (`../seo/noindex.ts`), which stay linked. */
 export const SITEMAP_PATHS: readonly string[] = ROUTES.flatMap(pathsOfRoute);

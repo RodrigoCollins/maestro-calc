@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { formatViolations } from '../e2e/axe-report.ts';
+import { NOINDEX_PATHS } from '../../../apps/pay/src/seo/noindex.ts';
 import { PAGES } from './pages.ts';
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -43,7 +44,9 @@ for (const { path, lang } of PAGES) {
     });
 
     // One load per page and its own test: a loop over every page in one test outgrew the timeout.
-    test('describes itself in its head: link preview, structured data and open to search engines', async ({
+    // the noindex experiment (apps/pay/src/seo/noindex.ts): a page of a noindexed family says
+    // `noindex, follow`, every other page is open to search engines
+    test('describes itself in its head: link preview, structured data and its robots', async ({
       page,
     }) => {
       await page.goto(path);
@@ -62,7 +65,15 @@ for (const { path, lang } of PAGES) {
       const data = document['@graph']?.[0] ?? document;
       expect(['WebSite', 'WebApplication', 'Article', 'CollectionPage']).toContain(data['@type']);
       expect(data.url).toBe(await page.locator('link[rel="canonical"]').getAttribute('href'));
-      await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+      expect(await page.locator('link[rel="canonical"]').getAttribute('href')).toBe(
+        `https://cuentahoras.com${path}`,
+      );
+      if (NOINDEX_PATHS.has(path))
+        await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+          'content',
+          'noindex, follow',
+        );
+      else await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
     });
   });
 }
@@ -116,12 +127,17 @@ test('links every page to the methodology of its language, and it shows the work
   }
 });
 
-test('serves a sitemap with every page and robots that point to it', async ({ request }) => {
+// the noindex experiment (apps/pay/src/seo/noindex.ts): the pages of the noindexed families are out
+test('serves a sitemap with every indexed page and robots that point to it', async ({
+  request,
+}) => {
   const sitemap = await request.get('/sitemap.xml');
   expect(sitemap.status()).toBe(200);
   const xml = await sitemap.text();
   for (const { path } of PAGES) {
-    expect(xml, path).toContain(`<loc>https://cuentahoras.com${path === '/' ? '/' : path}</loc>`);
+    const loc = `<loc>https://cuentahoras.com${path === '/' ? '/' : path}</loc>`;
+    if (NOINDEX_PATHS.has(path)) expect(xml, path).not.toContain(loc);
+    else expect(xml, path).toContain(loc);
   }
   const robots = await request.get('/robots.txt');
   expect(await robots.text()).toContain('Sitemap: https://cuentahoras.com/sitemap.xml');

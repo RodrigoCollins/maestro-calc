@@ -12,7 +12,7 @@ const ROUTES = [
 ] as const;
 
 describe('sitemapXml', () => {
-  const xml = sitemapXml(ROUTES, 'https://cuentahoras.com');
+  const xml = sitemapXml(ROUTES, 'https://cuentahoras.com', new Set());
 
   it('lists both languages of every route, English first', () => {
     const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, loc]) => loc);
@@ -41,6 +41,7 @@ describe('sitemapXml', () => {
     const single = sitemapXml(
       [{ id: 'military-time-1500', kind: 'article', en: '/military-time/1500' }],
       'https://cuentahoras.com',
+      new Set(),
     );
     expect([...single.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, loc]) => loc)).toEqual([
       'https://cuentahoras.com/military-time/1500',
@@ -52,11 +53,24 @@ describe('sitemapXml', () => {
     const single = sitemapXml(
       [{ id: 'navidad', kind: 'article', es: '/es/fechas/cuantos-dias-faltan-para-navidad' }],
       'https://cuentahoras.com',
+      new Set(),
     );
     expect([...single.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, loc]) => loc)).toEqual([
       'https://cuentahoras.com/es/fechas/cuantos-dias-faltan-para-navidad',
     ]);
     expect(single).not.toContain('hreflang');
+  });
+
+  // the noindex experiment: a page out of the index is out of the sitemap, in both languages
+  it('leaves out every route with a noindexed page', () => {
+    const tail = { id: 'pay-x', kind: 'article', en: '/pay/x', es: '/es/pago/x' } as const;
+    const locs = [
+      ...sitemapXml([...ROUTES, tail], 'https://cuentahoras.com', new Set(['/pay/x'])).matchAll(
+        /<loc>([^<]+)<\/loc>/g,
+      ),
+    ].map(([, loc]) => loc);
+    expect(locs).toHaveLength(4);
+    expect(locs.some((loc) => loc?.includes('/x'))).toBe(false);
   });
 
   it('is a urlset with the xhtml namespace', () => {

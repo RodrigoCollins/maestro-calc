@@ -14,6 +14,7 @@ describe('numbersOf', () => {
 });
 
 const ORIGIN = 'https://x.test';
+const NONE: ReadonlySet<string> = new Set();
 const HOME = { id: 'home', kind: 'home', en: '/', es: '/es' } as const;
 const TAIL = {
   id: 'pay-15',
@@ -62,8 +63,9 @@ describe('siteSeoProblems', () => {
   const rules = {
     origin: ORIGIN,
     routes: [HOME, TAIL],
-    sitemap: sitemapXml([HOME, TAIL], ORIGIN),
+    sitemap: sitemapXml([HOME, TAIL], ORIGIN, NONE),
     longTail: [TAIL.en, TAIL.es],
+    noindexed: NONE,
   };
 
   it('finds nothing in a site whose pages say what they are, once each', () => {
@@ -99,7 +101,7 @@ describe('siteSeoProblems', () => {
         ...rules,
         routes: [HOME, TAIL, single],
         pages,
-        sitemap: sitemapXml([HOME, TAIL, single], ORIGIN),
+        sitemap: sitemapXml([HOME, TAIL, single], ORIGIN, NONE),
         longTail: [...rules.longTail, single.en],
       }),
     ).toEqual([]);
@@ -123,7 +125,7 @@ describe('siteSeoProblems', () => {
         ...rules,
         routes: [HOME, TAIL, single],
         pages,
-        sitemap: sitemapXml([HOME, TAIL, single], ORIGIN),
+        sitemap: sitemapXml([HOME, TAIL, single], ORIGIN, NONE),
         longTail: [...rules.longTail, path],
       }),
     ).toEqual([]);
@@ -141,6 +143,49 @@ describe('siteSeoProblems', () => {
     expect(siteSeoProblems({ ...rules, pages: bare })).toEqual([
       'es/pago/15.html: the JSON-LD needs a BreadcrumbList',
     ]);
+  });
+});
+
+describe('siteSeoProblems and the noindex experiment', () => {
+  const noindexed = new Set([TAIL.en, TAIL.es]);
+  const out = (html: string): string =>
+    html.replace('<title>', '<meta name="robots" content="noindex, follow"><title>');
+  const rules = {
+    origin: ORIGIN,
+    routes: [HOME, TAIL],
+    sitemap: sitemapXml([HOME, TAIL], ORIGIN, noindexed),
+    longTail: [TAIL.en, TAIL.es],
+    noindexed,
+  };
+  const pages = new Map(
+    [...PAGES].map(([file, html]) => [file, file.includes('15') ? out(html) : html] as const),
+  );
+
+  it('finds nothing when the noindexed pages say noindex, follow and the sitemap leaves them out', () => {
+    expect(siteSeoProblems({ ...rules, pages })).toEqual([]);
+  });
+
+  it('names a noindexed page that is indexable or in the sitemap', () => {
+    expect(
+      siteSeoProblems({ ...rules, pages: PAGES, sitemap: sitemapXml([HOME, TAIL], ORIGIN, NONE) }),
+    ).toEqual(
+      expect.arrayContaining([
+        '/pay/15-an-hour-is-how-much-a-year: a noindexed page must say "noindex, follow", found none',
+        '/pay/15-an-hour-is-how-much-a-year: a noindexed page is in the sitemap',
+        '/es/pago/15-la-hora-cuanto-es-al-ano: a noindexed page is in the sitemap',
+      ]),
+    );
+  });
+
+  it('names an indexed page that says noindex or is out of the sitemap', () => {
+    const closed = new Map(pages);
+    closed.set('es.html', out(PAGES.get('es.html') ?? ''));
+    expect(siteSeoProblems({ ...rules, pages: closed })).toEqual(
+      expect.arrayContaining(['/es: an indexed page says "noindex, follow"']),
+    );
+    expect(
+      siteSeoProblems({ ...rules, pages, sitemap: sitemapXml([TAIL], ORIGIN, noindexed) }),
+    ).toEqual(expect.arrayContaining(['/: an indexed page is not in the sitemap']));
   });
 });
 

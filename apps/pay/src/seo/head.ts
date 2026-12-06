@@ -3,6 +3,7 @@ import { embedPathOf } from '@maestro-calc/site-kit/embed';
 import { linkPreviewOf } from '@maestro-calc/site-kit/link-preview';
 import { SITE } from '../site.config.ts';
 import type { Lang } from '../time-card/receipt.ts';
+import { NOINDEX_PATHS } from './noindex.ts';
 
 /** The paths of a page: English and Spanish, or only one of them on a one-language page. */
 export type PagePaths =
@@ -10,18 +11,30 @@ export type PagePaths =
 
 /**
  * What the layout writes about a page in `lang`: its canonical when it has `paths` (the 404 has
- * none), `noindex` unless the site is indexable and the page has paths, and its link preview.
+ * none), `noindex` unless the site is indexable and the page has paths, `noindex, follow` on a page
+ * of a noindexed family (`./noindex.ts`: out of the index, its links still followed, its canonical
+ * its own), and its link preview.
  */
 export const headOf = (
   paths: PagePaths | undefined,
   lang: Lang,
   text: { readonly title: string; readonly description: string },
   site: { readonly origin: string; readonly indexable: boolean } = SITE,
-) => ({
-  ...(paths?.[lang] === undefined ? {} : { canonical: canonicalUrl(paths[lang], site.origin) }),
-  ...(site.indexable && paths?.[lang] !== undefined ? {} : { robots: 'noindex' }),
-  preview: linkPreviewOf(site.origin, text),
-});
+  noindexed: ReadonlySet<string> = NOINDEX_PATHS,
+) => {
+  const own = paths?.[lang];
+  const robots =
+    !site.indexable || own === undefined
+      ? 'noindex'
+      : noindexed.has(own)
+        ? 'noindex, follow'
+        : undefined;
+  return {
+    ...(own === undefined ? {} : { canonical: canonicalUrl(own, site.origin) }),
+    ...(robots === undefined ? {} : { robots }),
+    preview: linkPreviewOf(site.origin, text),
+  };
+};
 
 /**
  * What the layout writes about the embed of a page in `lang` (`src/embed/embeds.ts`): the full
