@@ -42,7 +42,7 @@ export const unitPrice = <D extends DimensionName>(m: Money, unit: Unit<D>): Uni
  * Runtime guard for untyped callers, like `requireMoney`: only `unitPrice` builds a price, so a
  * quantity or a plain object fails `DIMENSION_MISMATCH`.
  */
-const requireUnitPrice = <D extends DimensionName>(value: UnitPrice<D>): UnitPriceValue<D> => {
+const requireUnitPrice = <D extends DimensionName>(value: UnitPrice<D>): UnitPrice<D> => {
   if (!(value instanceof UnitPriceValue)) throw new CoreError('DIMENSION_MISMATCH');
   return value;
 };
