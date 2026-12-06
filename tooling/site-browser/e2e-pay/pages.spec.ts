@@ -44,7 +44,9 @@ for (const { path, lang } of PAGES) {
     });
 
     // One load per page and its own test: a loop over every page in one test outgrew the timeout.
-    test('describes itself in its head: link preview, structured data and open to search engines', async ({
+    // the noindex experiment (apps/pay/src/seo/noindex.ts): a page of a noindexed family says
+    // `noindex, follow`, every other page is open to search engines
+    test('describes itself in its head: link preview, structured data and its robots', async ({
       page,
     }) => {
       await page.goto(path);
@@ -63,7 +65,15 @@ for (const { path, lang } of PAGES) {
       const data = document['@graph']?.[0] ?? document;
       expect(['WebSite', 'WebApplication', 'Article', 'CollectionPage']).toContain(data['@type']);
       expect(data.url).toBe(await page.locator('link[rel="canonical"]').getAttribute('href'));
-      await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+      expect(await page.locator('link[rel="canonical"]').getAttribute('href')).toBe(
+        `https://cuentahoras.com${path}`,
+      );
+      if (NOINDEX_PATHS.has(path))
+        await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+          'content',
+          'noindex, follow',
+        );
+      else await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
     });
   });
 }
@@ -143,21 +153,6 @@ test('sends the security headers with every page', async ({ request }) => {
 
 test('serves the shared link preview image as a PNG', async ({ request }) => {
   expect((await request.get('/og.png')).headers()['content-type']).toBe('image/png');
-});
-
-test('serves the pages of the noindexed families as noindex, follow, canonical their own', async ({
-  request,
-}) => {
-  for (const { path } of PAGES) {
-    const response = await request.get(path);
-    expect(response.status(), path).toBe(200);
-    const html = await response.text();
-    const robots = /<meta name="robots" content="([^"]*)"/.exec(html)?.[1];
-    expect(robots, path).toBe(NOINDEX_PATHS.has(path) ? 'noindex, follow' : undefined);
-    expect(html, path).toContain(
-      `<link rel="canonical" href="https://cuentahoras.com${path === '/' ? '/' : path}">`,
-    );
-  }
 });
 
 test('keeps the 404 page out of search engines', async ({ page }) => {
