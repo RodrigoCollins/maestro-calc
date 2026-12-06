@@ -1,3 +1,4 @@
+import { canonicalUrl } from '@maestro-calc/site-kit/canonical';
 import { headProblems, seoProblems } from '@maestro-calc/site-kit/seo-check';
 import type { Route } from '../routes.ts';
 import { DESCRIPTION, TITLE_MAX } from '../seo/meta.ts';
@@ -13,6 +14,8 @@ export interface SeoSite {
   readonly sitemap: string;
   /** The path of every long-tail page. */
   readonly longTail: readonly string[];
+  /** The path of every page of a noindexed family (`../seo/noindex.ts`). */
+  readonly noindexed: ReadonlySet<string>;
 }
 
 const SCHEMA = {
@@ -27,21 +30,51 @@ const HOMES = new Set(['/', '/es']);
 const first = (html: string, pattern: RegExp): string => pattern.exec(html)?.[1] ?? '';
 
 /**
+ * The noindex experiment, page by page of the route table: a page of a noindexed family says
+ * `noindex, follow` and is out of the sitemap; every other page is indexable and in it. A page
+ * found by its own canonical only, so a noindexed page keeps its canonical its own.
+ */
+const indexingProblems = (
+  { origin, routes, sitemap, noindexed }: SeoSite,
+  byPath: ReadonlyMap<string, string>,
+): string[] => {
+  const listed = new Set([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, loc]) => loc));
+  return routes
+    .flatMap(({ en, es }) => [en, es])
+    .flatMap((path) => {
+      if (path === undefined) return [];
+      const html = byPath.get(path);
+      if (html === undefined) return [`${path}: no built page has it as its canonical`];
+      const robots = first(html, /<meta name="robots" content="([^"]*)"/);
+      const inSitemap = listed.has(canonicalUrl(path, origin));
+      return noindexed.has(path)
+        ? [
+            ...(robots === 'noindex, follow'
+              ? []
+              : [
+                  `${path}: a noindexed page must say "noindex, follow", found ${robots === '' ? 'none' : `"${robots}"`}`,
+                ]),
+            ...(inSitemap ? [`${path}: a noindexed page is in the sitemap`] : []),
+          ]
+        : [
+            ...(robots.includes('noindex') ? [`${path}: an indexed page says "${robots}"`] : []),
+            ...(inSitemap ? [] : [`${path}: an indexed page is not in the sitemap`]),
+          ];
+    });
+};
+
+/**
  * Everything search reads of the built site (`scripts/check-site.ts`): the link preview of every
  * indexable page and its one JSON-LD block, of the type of its route, with the breadcrumb from the
  * home of its language on every page but a home, and no FAQ or HowTo markup
  * (`@maestro-calc/site-kit/seo-check`); a title and a description a result shows whole, each its
  * own in the site; the hreflang pair both ways with x-default, the `<html lang>` and the sitemap
  * that lists exactly these pages with their alternates; and the numbers of each long-tail page's
- * address in its title and its description.
+ * address in its title and its description; and the noindex experiment: the pages of the
+ * noindexed families out of the index and the sitemap, every other page in both.
  */
-export const siteSeoProblems = ({
-  origin,
-  routes,
-  pages,
-  sitemap,
-  longTail,
-}: SeoSite): string[] => {
+export const siteSeoProblems = (site: SeoSite): string[] => {
+  const { origin, routes, pages, sitemap, longTail } = site;
   const kindOf = (path: string): Route['kind'] | undefined =>
     routes.find(({ en, es }) => en === path || es === path)?.kind;
   const byPath = new Map(
@@ -51,6 +84,7 @@ export const siteSeoProblems = ({
     }),
   );
   return [
+    ...indexingProblems(site, byPath),
     ...seoProblems(pages, {
       origin,
       image: '/og.png',

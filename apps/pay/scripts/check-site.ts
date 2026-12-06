@@ -34,6 +34,7 @@ import {
 import { bylineProblems } from '../src/site-check/byline.ts';
 import { inboundOf, linkProblems } from '../src/site-check/links.ts';
 import { siteSeoProblems } from '../src/site-check/seo.ts';
+import { NOINDEX_PATHS } from '../src/seo/noindex.ts';
 import { shareProblems } from '../src/site-check/share.ts';
 import { STATE_ROUTES } from '../src/states/routes.ts';
 import { CALCULATOR_PAGES } from '../src/site-check/pages.ts';
@@ -71,6 +72,7 @@ const all = [
       ...MILITARY_TIME_ROUTES.flatMap(pathsOfRoute),
       ...COUNTDOWNS.map(countdownPathOf),
     ],
+    noindexed: NOINDEX_PATHS,
   }),
   ...bylineProblems(read, BYLINE_PAGES),
   ...imageProblems('og.png', existsSync(image) ? readFileSync(image) : undefined),
